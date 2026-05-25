@@ -1,0 +1,16 @@
+.DS_Store
+*.pyc
+__pycache__
+.pytest_cache
+*.egg-info
+dist
+build
+.venv
+venv
+*.egg
+.coverage
+htmlcov
+.mypy_cache
+.idea
+.vscode
+gee-private-key.json

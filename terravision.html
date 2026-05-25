@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TerraVision - Satellite Imagery Comparison</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2322c55e'/%3E%3Cpath d='M8 17c3-6 6-9 10-9 3 0 5 2 6 5-4 1-8 3-12 8l-4-4z' fill='%2304110a'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css" />
+  <style>
+    :root {
+      --bg-primary: #0d1117;
+      --bg-secondary: #161b22;
+      --bg-tertiary: #21262d;
+      --border: #30363d;
+      --border-hover: #444c56;
+      --green: #22c55e;
+      --green-dark: #16a34a;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b949e;
+      --text-muted: #6e7681;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at top left, rgba(34, 197, 94, 0.08), transparent 28%),
+        radial-gradient(circle at bottom right, rgba(59, 130, 246, 0.08), transparent 24%),
+        var(--bg-primary);
+      color: var(--text-primary);
+      font-family: "Space Grotesk", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    button, input {
+      font: inherit;
+    }
+
+    .app {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .topbar {
+      height: 52px;
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      background: rgba(22, 27, 34, 0.96);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--green), var(--green-dark));
+      color: #04110a;
+      box-shadow: 0 8px 24px rgba(34, 197, 94, 0.3);
+    }
+
+    .topnav {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .topnav .nav-item {
+      position: relative;
+      cursor: pointer;
+      padding: 6px 0;
+    }
+
+    .topnav .nav-item.active {
+      color: var(--text-primary);
+    }
+
+    .topnav .nav-item.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -11px;
+      height: 2px;
+      border-radius: 999px;
+      background: var(--green);
+    }
+
+    .main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .sidebar,
+    .rightbar {
+      width: 280px;
+      min-width: 280px;
+      background: linear-gradient(180deg, rgba(22, 27, 34, 0.98), rgba(14, 18, 24, 0.98));
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 16px 14px 18px;
+    }
+
+    .rightbar {
+      border-right: none;
+      border-left: 1px solid var(--border);
+    }
+
+    .panel-group + .panel-group {
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-title {
+      font-size: 12px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin: 0 0 12px;
+    }
+
+    .search-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .search-wrap:focus-within {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.14);
+    }
+
+    .search-wrap i,
+    .icon-btn i,
+    .nav-bell i,
+    .toggle-button i,
+    .map-mode-tab i,
+    .view-row i,
+    .action-btn i {
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .search-wrap input {
+      width: 100%;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--text-primary);
+    }
+
+    .coord-readout {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(34, 197, 94, 0.07);
+      border: 1px solid rgba(34, 197, 94, 0.18);
+      color: #7ee2a0;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 12px;
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+    }
+
+    .weather-card {
+      background: linear-gradient(180deg, rgba(33, 38, 45, 0.95), rgba(22, 27, 34, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .weather-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .weather-temp {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+    }
+
+    .weather-desc {
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    .weather-meta {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .weather-meta strong {
+      color: var(--text-primary);
+    }
+
+    .warning {
+      margin-top: 10px;
+      color: #fbbf24;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .date-stack {
+      display: grid;
+      gap: 10px;
+    }
+
+    .date-field {
+      display: grid;
+      gap: 6px;
+    }
+
+    .date-field label {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    input[type="date"] {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      padding: 10px 12px;
+      outline: none;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1) opacity(0.7);
+      cursor: pointer;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .primary-btn,
+    .ghost-btn,
+    .action-btn,
+    .mode-btn {
+      border: 1px solid transparent;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 120ms ease, border-color 120ms ease, background 120ms ease, color 120ms ease;
+    }
+
+    .primary-btn:hover,
+    .ghost-btn:hover,
+    .action-btn:hover,
+    .mode-btn:hover,
+    .icon-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .primary-btn {
+      flex: 1;
+      padding: 11px 14px;
+      background: linear-gradient(135deg, var(--green), var(--green-dark));
+      color: #04110a;
+      font-weight: 700;
+    }
+
+    .ghost-btn {
+      padding: 11px 14px;
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+
+    .view-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .view-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 12px 12px 14px;
+      border-radius: 14px;
+      background: rgba(33, 38, 45, 0.75);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      cursor: pointer;
+      position: relative;
+    }
+
+    .view-row.active {
+      color: var(--green);
+      border-color: rgba(34, 197, 94, 0.45);
+      box-shadow: inset 3px 0 0 var(--green);
+      background: rgba(34, 197, 94, 0.06);
+    }
+
+    .view-label {
+      font-weight: 600;
+    }
+
+    .toggle-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: rgba(33, 38, 45, 0.8);
+    }
+
+    .toggle-copy {
+      display: grid;
+      gap: 3px;
+    }
+
+    .toggle-name {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .toggle-help {
+      color: var(--text-secondary);
+      font-size: 11px;
+      line-height: 1.35;
+    }
+
+    .switch {
+      position: relative;
+      width: 48px;
+      height: 26px;
+      flex: none;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #374151;
+      border-radius: 999px;
+      transition: 160ms ease;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      left: 3px;
+      top: 2px;
+      border-radius: 50%;
+      background: #fff;
+      transition: 160ms ease;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .switch input:checked + .slider {
+      background: linear-gradient(135deg, var(--green), var(--green-dark));
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(22px);
+    }
+
+    .map-shell {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at center, rgba(34, 197, 94, 0.05), transparent 40%), #0b1016;
+    }
+
+    .map-stage {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+
+    .map-tabs {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 800;
+      display: flex;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 18px;
+      background: rgba(14, 18, 24, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(16px);
+    }
+
+    .map-mode-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.02);
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      cursor: pointer;
+      user-select: none;
+      font-weight: 600;
+    }
+
+    .map-mode-tab.active {
+      background: var(--green);
+      color: #04110a;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .map-view,
+    .map-pane {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .map-pane {
+      overflow: hidden;
+      background: #0a0f14;
+    }
+
+    .map-canvas {
+      position: absolute;
+      inset: 0;
+    }
+
+    .swipe-stage {
+      position: absolute;
+      inset: 0;
+    }
+
+    .swipe-layer {
+      position: absolute;
+      inset: 0;
+    }
+
+    .swipe-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--green);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 720;
+      pointer-events: none;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+    }
+
+    .swipe-handle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: #fff;
+      border: 3px solid var(--green);
+      z-index: 730;
+      display: grid;
+      place-items: center;
+      color: var(--green-dark);
+      cursor: ew-resize;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      touch-action: none;
+    }
+
+    .swipe-handle::before,
+    .swipe-handle::after {
+      content: "";
+      position: absolute;
+      width: 2px;
+      height: 18px;
+      background: var(--green);
+      border-radius: 999px;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+
+    .swipe-handle::before { left: 14px; }
+    .swipe-handle::after { right: 14px; }
+
+    .year-badge {
+      position: absolute;
+      bottom: 16px;
+      z-index: 740;
+      background: rgba(0, 0, 0, 0.86);
+      color: #fff;
+      font-size: 12px;
+      letter-spacing: 0.02em;
+      padding: 9px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+    }
+
+    .year-badge.left { left: 16px; }
+    .year-badge.right { right: 16px; }
+
+    .split-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .split-divider {
+      width: 2px;
+      background: var(--green);
+      z-index: 520;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+    }
+
+    .split-badge {
+      position: absolute;
+      bottom: 16px;
+      z-index: 530;
+      background: rgba(0, 0, 0, 0.86);
+      color: #fff;
+      font-size: 12px;
+      padding: 9px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(6px);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+    }
+
+    .split-badge.left { left: 16px; }
+    .split-badge.right { right: 16px; }
+
+    .timeline-overlay {
+      position: absolute;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 760;
+      display: grid;
+      gap: 10px;
+      justify-items: center;
+    }
+
+    .timeline-year {
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(14, 18, 24, 0.8);
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(16px);
+      font-weight: 700;
+      box-shadow: 0 10px 22px rgba(0, 0, 0, 0.24);
+    }
+
+    .timeline-slider-wrap {
+      width: min(540px, calc(100vw - 32px));
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: rgba(14, 18, 24, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+    }
+
+    .timeline-slider-wrap input[type="range"] {
+      width: 100%;
+      accent-color: var(--green);
+    }
+
+    .timeline-slider-meta {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-secondary);
+      font-size: 12px;
+      margin-top: 8px;
+    }
+
+    .right-header h2 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: 0.04em;
+    }
+
+    .right-header p {
+      margin: 8px 0 0;
+      color: var(--text-secondary);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .metric-card {
+      padding: 14px 0;
+      border-top: 1px solid var(--border);
+      display: grid;
+      gap: 10px;
+    }
+
+    .metric-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .metric-title {
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+    }
+
+    .metric-value {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .metric-desc {
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    .sparkline {
+      width: 100%;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(33, 38, 45, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      overflow: hidden;
+    }
+
+    .actions {
+      display: grid;
+      gap: 10px;
+      padding-top: 6px;
+    }
+
+    .action-btn {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      border-color: var(--border);
+      font-weight: 600;
+    }
+
+    .action-btn.primary {
+      background: linear-gradient(135deg, rgba(34, 197, 94, 0.18), rgba(22, 163, 74, 0.12));
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(33, 38, 45, 0.9);
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .nav-bell {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(33, 38, 45, 0.9);
+      color: var(--text-primary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .leaflet-container {
+      background: #0b1016;
+      font-family: "Space Grotesk", system-ui, sans-serif;
+    }
+
+    .leaflet-control-attribution,
+    .leaflet-control-zoom {
+      box-shadow: none;
+    }
+
+    .leaflet-control-zoom a {
+      background: rgba(22, 27, 34, 0.95) !important;
+      color: var(--text-primary) !important;
+      border-color: var(--border) !important;
+    }
+
+    .leaflet-control-zoom a:hover {
+      background: rgba(33, 38, 45, 0.95) !important;
+    }
+
+    .leaflet-control-attribution {
+      background: rgba(14, 18, 24, 0.78) !important;
+      color: var(--text-secondary) !important;
+    }
+
+    .status-toast {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      z-index: 900;
+      background: rgba(14, 18, 24, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.32);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+
+    .status-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 1180px) {
+      .sidebar, .rightbar { width: 250px; min-width: 250px; }
+    }
+
+    @media (max-width: 980px) {
+      .main { flex-direction: column; }
+      .sidebar, .rightbar { width: 100%; min-width: 0; max-height: 230px; }
+      .rightbar { border-left: none; border-top: 1px solid var(--border); }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+      .map-shell { min-height: 320px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"><i class="ti ti-satellite"></i></div>
+        <div>
+          <div style="font-size: 15px; line-height: 1;">TerraVision</div>
+          <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">Satellite imagery comparison</div>
+        </div>
+      </div>
+      <nav class="topnav">
+        <div class="nav-item active" id="navExplore">Explore</div>
+        <div class="nav-item" id="navDashboard">Dashboard</div>
+      </nav>
+      <button class="nav-bell" id="bellButton" aria-label="Notifications"><i class="ti ti-bell"></i></button>
+    </header>
+
+    <main class="main" id="mainContent">
+      <aside class="sidebar">
+        <section class="panel-group">
+          <h3 class="section-title">Location</h3>
+          <div class="search-wrap">
+            <i class="ti ti-search"></i>
+            <input id="locationInput" type="text" placeholder="Search a place, city, or address" aria-label="Search location" />
+          </div>
+          <div class="coord-readout" id="coordReadout">22.4740, 72.7362</div>
+        </section>
+
+        <section class="panel-group">
+          <h3 class="section-title">Local Weather</h3>
+          <div class="weather-card">
+            <div class="weather-top">
+              <div>
+                <div class="weather-temp">26°C</div>
+                <div class="weather-desc">Feels like 28°C, Partly Cloudy</div>
+              </div>
+              <i class="ti ti-cloud" style="font-size: 34px; color: #7dd3fc;"></i>
+            </div>
+            <div class="weather-meta">
+              <div>Cloud: <strong style="color: var(--green);">43%</strong></div>
+              <div>Wind: <strong style="color: var(--green);">15 km/h</strong></div>
+            </div>
+            <div class="warning">⚠ High clouds may obscure imagery</div>
+          </div>
+        </section>
+
+        <section class="panel-group">
+          <h3 class="section-title">Time Period</h3>
+          <div class="date-stack">
+            <div class="date-field">
+              <label for="earlyDate">Earlier Date</label>
+              <input id="earlyDate" type="date" value="2000-01-05" />
+            </div>
+            <div class="date-field">
+              <label for="lateDate">Later Date</label>
+              <input id="lateDate" type="date" value="2024-05-20" />
+            </div>
+            <div class="button-row">
+              <button class="primary-btn" id="compareButton">Compare</button>
+              <button class="ghost-btn" id="swapButton" aria-label="Swap dates"><i class="ti ti-arrows-swap"></i></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-group">
+          <h3 class="section-title">View Mode</h3>
+          <div class="view-list" id="viewList">
+            <div class="view-row" data-mode="side-by-side"><i class="ti ti-layout-distribute-horizontal"></i><div class="view-label">Side by Side</div></div>
+            <div class="view-row active" data-mode="swipe"><i class="ti ti-swipe"></i><div class="view-label">Swipe</div></div>
+            <div class="view-row" data-mode="timeline"><i class="ti ti-timeline"></i><div class="view-label">Timeline</div></div>
+          </div>
+        </section>
+
+        <section class="panel-group">
+          <h3 class="section-title">Map Layers</h3>
+          <div class="toggle-list">
+            <div class="toggle-item">
+              <div class="toggle-copy">
+                <div class="toggle-name">High-Res Satellite</div>
+                <div class="toggle-help">Keep the NASA layer prominent.</div>
+              </div>
+              <label class="switch">
+                <input id="highResToggle" type="checkbox" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="toggle-item">
+              <div class="toggle-copy">
+                <div class="toggle-name">True Color</div>
+                <div class="toggle-help">MODIS natural color imagery.</div>
+              </div>
+              <label class="switch">
+                <input id="trueColorToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="toggle-item">
+              <div class="toggle-copy">
+                <div class="toggle-name">False Color</div>
+                <div class="toggle-help">Highlight vegetation and land cover.</div>
+              </div>
+              <label class="switch">
+                <input id="falseColorToggle" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="toggle-item">
+              <div class="toggle-copy">
+                <div class="toggle-name">City Labels</div>
+                <div class="toggle-help">Keep names visible on top of satellite.</div>
+              </div>
+              <label class="switch">
+                <input id="cityLabelsToggle" type="checkbox" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <section class="map-shell">
+        <div class="map-stage" id="mapStage"></div>
+        <div class="status-toast" id="statusToast"></div>
+      </section>
+
+      <aside class="rightbar">
+        <div class="right-header panel-group" style="padding-top: 0; margin-top: 0; border-top: 0;">
+          <h2>ANALYSIS SUMMARY</h2>
+          <p>Comprehensive comparative satellite imagery change detection metrics.</p>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <div class="metric-title">URBAN GROWTH</div>
+            <div class="metric-value" style="color: var(--green);">+64.7%</div>
+          </div>
+          <div class="metric-desc">increase in built-up area</div>
+          <div class="sparkline"><svg viewBox="0 0 220 44" width="100%" height="44" preserveAspectRatio="none"><path d="M4 35 C 24 34, 40 30, 58 28 S 96 18, 116 16 S 156 10, 176 9 S 202 6, 216 4" fill="none" stroke="var(--green)" stroke-width="3" stroke-linecap="round"/><path d="M4 40 L4 35 C 24 34, 40 30, 58 28 S 96 18, 116 16 S 156 10, 176 9 S 202 6, 216 4 L216 40 Z" fill="rgba(34,197,94,0.11)"/></svg></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <div class="metric-title">VEGETATION CHANGE</div>
+            <div class="metric-value" style="color: var(--red);">-28.0%</div>
+          </div>
+          <div class="metric-desc">decrease in vegetation</div>
+          <div class="sparkline"><svg viewBox="0 0 220 44" width="100%" height="44" preserveAspectRatio="none"><path d="M4 9 C 24 10, 40 14, 58 18 S 96 24, 116 26 S 156 30, 176 32 S 202 36, 216 38" fill="none" stroke="var(--red)" stroke-width="3" stroke-linecap="round"/><path d="M4 4 L4 9 C 24 10, 40 14, 58 18 S 96 24, 116 26 S 156 30, 176 32 S 202 36, 216 38 L216 40 Z" fill="rgba(239,68,68,0.10)"/></svg></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <div class="metric-title">WATER BODIES</div>
+            <div class="metric-value" style="color: var(--blue);">-14.0%</div>
+          </div>
+          <div class="metric-desc">decrease in water coverage</div>
+          <div class="sparkline"><svg viewBox="0 0 220 44" width="100%" height="44" preserveAspectRatio="none"><path d="M4 14 C 24 12, 40 18, 58 20 S 96 30, 116 32 S 156 35, 176 36 S 202 37, 216 38" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/><path d="M4 4 L4 14 C 24 12, 40 18, 58 20 S 96 30, 116 32 S 156 35, 176 36 S 202 37, 216 38 L216 40 Z" fill="rgba(59,130,246,0.10)"/></svg></div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <div class="metric-title">LAND USE CHANGE</div>
+            <div class="metric-value" style="color: var(--green);">+41.2%</div>
+          </div>
+          <div class="metric-desc">agricultural to urban conversion</div>
+          <div class="sparkline"><svg viewBox="0 0 220 44" width="100%" height="44" preserveAspectRatio="none"><path d="M4 30 C 24 28, 40 24, 58 22 S 96 17, 116 14 S 156 10, 176 8 S 202 5, 216 4" fill="none" stroke="var(--green)" stroke-width="3" stroke-linecap="round"/><path d="M4 40 L4 30 C 24 28, 40 24, 58 22 S 96 17, 116 14 S 156 10, 176 8 S 202 5, 216 4 L216 40 Z" fill="rgba(34,197,94,0.11)"/></svg></div>
+        </div>
+
+        <div class="panel-group actions">
+          <button class="action-btn primary" id="fullscreenButton"><i class="ti ti-arrows-maximize"></i>Open Fullscreen Compare</button>
+          <button class="action-btn" id="heatmapButton"><i class="ti ti-download"></i>Download Heatmap</button>
+          <button class="action-btn" id="reportButton"><i class="ti ti-file-export"></i>Export Analysis Report</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (() => {
+      const state = {
+        mode: 'swipe',
+        earlyDate: '2000-01-05',
+        lateDate: '2024-05-20',
+        center: [22.4740, 72.7362],
+        zoom: 12,
+        swipePct: 50,
+        highRes: true,
+        trueColor: false,
+        falseColor: false,
+        cityLabels: true,
+        lastSearch: '22.4740, 72.7362'
+      };
+
+      const maps = {
+        early: null,
+        late: null,
+        single: null
+      };
+
+      const elements = {
+        mapStage: document.getElementById('mapStage'),
+        earlyDate: document.getElementById('earlyDate'),
+        lateDate: document.getElementById('lateDate'),
+        compareButton: document.getElementById('compareButton'),
+        swapButton: document.getElementById('swapButton'),
+        locationInput: document.getElementById('locationInput'),
+        coordReadout: document.getElementById('coordReadout'),
+        viewList: document.getElementById('viewList'),
+        statusToast: document.getElementById('statusToast'),
+        highResToggle: document.getElementById('highResToggle'),
+        trueColorToggle: document.getElementById('trueColorToggle'),
+        falseColorToggle: document.getElementById('falseColorToggle'),
+        cityLabelsToggle: document.getElementById('cityLabelsToggle'),
+        fullscreenButton: document.getElementById('fullscreenButton'),
+        heatmapButton: document.getElementById('heatmapButton'),
+        reportButton: document.getElementById('reportButton'),
+        bellButton: document.getElementById('bellButton'),
+        navExplore: document.getElementById('navExplore'),
+        navDashboard: document.getElementById('navDashboard')
+      };
+
+      function showToast(message) {
+        elements.statusToast.textContent = message;
+        elements.statusToast.classList.add('show');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => elements.statusToast.classList.remove('show'), 2400);
+      }
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+
+      function yearFromDate(dateString) {
+        return String(dateString).slice(0, 4);
+      }
+
+      function buildSatelliteUrl(dateString) {
+        const normalizedDate = dateString < '2000-05-20' ? '2000-05-20' : dateString;
+        const layer = state.falseColor && !state.trueColor ? 'MODIS_Terra_CorrectedReflectance_Bands367' : 'MODIS_Terra_CorrectedReflectance_TrueColor';
+        return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${normalizedDate}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`;
+      }
+
+      function buildBaseLayer() {
+        return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap contributors',
+          maxZoom: 19,
+          opacity: 1,
+          crossOrigin: true
+        });
+      }
+
+      function buildLabelLayer() {
+        return L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', {
+          subdomains: 'abcd',
+          attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+          maxZoom: 19,
+          opacity: 1,
+          crossOrigin: true
+        });
+      }
+
+      function buildSatelliteLayer(dateString) {
+        return L.tileLayer(buildSatelliteUrl(dateString), {
+          attribution: 'NASA GIBS',
+          maxNativeZoom: 9,
+          maxZoom: 12,
+          opacity: state.highRes ? 0.88 : 0.66,
+          crossOrigin: true
+        });
+      }
+
+      function setStageMarkup(mode) {
+        if (mode === 'side-by-side') {
+          elements.mapStage.innerHTML = `
+            <div class="map-tabs">
+              <div class="map-mode-tab active" data-mode="side-by-side"><i class="ti ti-layout-distribute-horizontal"></i>Side by Side</div>
+              <div class="map-mode-tab" data-mode="swipe"><i class="ti ti-swipe"></i>Swipe</div>
+              <div class="map-mode-tab" data-mode="timeline"><i class="ti ti-timeline"></i>Timeline</div>
+            </div>
+            <div class="split-stage">
+              <div class="map-pane" style="flex:1;">
+                <div id="mapEarly" class="map-canvas"></div>
+                <div class="split-badge left" id="earlyBadgeSplit">Early ${yearFromDate(state.earlyDate)}</div>
+              </div>
+              <div class="split-divider"></div>
+              <div class="map-pane" style="flex:1;">
+                <div id="mapLate" class="map-canvas"></div>
+                <div class="split-badge right" id="lateBadgeSplit">Late ${yearFromDate(state.lateDate)}</div>
+              </div>
+            </div>`;
+          return;
+        }
+
+        if (mode === 'timeline') {
+          elements.mapStage.innerHTML = `
+            <div class="map-tabs">
+              <div class="map-mode-tab" data-mode="side-by-side"><i class="ti ti-layout-distribute-horizontal"></i>Side by Side</div>
+              <div class="map-mode-tab" data-mode="swipe"><i class="ti ti-swipe"></i>Swipe</div>
+              <div class="map-mode-tab active" data-mode="timeline"><i class="ti ti-timeline"></i>Timeline</div>
+            </div>
+            <div class="map-view" style="position:absolute; inset:0;">
+              <div id="mapSingle" class="map-canvas"></div>
+              <div class="timeline-overlay">
+                <div class="timeline-year" id="timelineYear">${yearFromDate(state.lateDate)}</div>
+                <div class="timeline-slider-wrap">
+                  <input id="timelineSlider" type="range" min="2000" max="2024" step="1" value="${yearFromDate(state.lateDate)}" />
+                  <div class="timeline-slider-meta"><span>2000</span><span>2024</span></div>
+                </div>
+              </div>
+            </div>`;
+          return;
+        }
+
+        elements.mapStage.innerHTML = `
+          <div class="map-tabs">
+            <div class="map-mode-tab" data-mode="side-by-side"><i class="ti ti-layout-distribute-horizontal"></i>Side by Side</div>
+            <div class="map-mode-tab active" data-mode="swipe"><i class="ti ti-swipe"></i>Swipe</div>
+            <div class="map-mode-tab" data-mode="timeline"><i class="ti ti-timeline"></i>Timeline</div>
+          </div>
+          <div class="swipe-stage" id="swipeStage">
+            <div class="swipe-layer" id="swipeLeftLayer">
+              <div id="mapEarly" class="map-canvas"></div>
+            </div>
+            <div class="swipe-layer" id="swipeRightLayer" style="clip-path: inset(0 0 0 50%);">
+              <div id="mapLate" class="map-canvas"></div>
+            </div>
+            <div class="swipe-divider" id="swipeDivider" style="left:50%;"></div>
+            <div class="swipe-handle" id="swipeHandle" style="left:50%;"><i class="ti ti-arrows-left-right"></i></div>
+            <div class="year-badge left" id="earlyBadgeSwipe">Early ${yearFromDate(state.earlyDate)}</div>
+            <div class="year-badge right" id="lateBadgeSwipe">Late ${yearFromDate(state.lateDate)}</div>
+          </div>`;
+      }
+
+      function destroyMaps() {
+        Object.keys(maps).forEach((key) => {
+          if (maps[key]) {
+            maps[key].remove();
+            maps[key] = null;
+          }
+        });
+      }
+
+      function addMapLayers(map, dateString) {
+        const baseLayer = buildBaseLayer();
+        const satelliteLayer = buildSatelliteLayer(dateString);
+        const labelLayer = buildLabelLayer();
+
+        baseLayer.addTo(map);
+        satelliteLayer.addTo(map);
+        if (state.cityLabels) {
+          labelLayer.addTo(map);
+        }
+
+        return { baseLayer, satelliteLayer, labelLayer };
+      }
+
+      function createMap(id, dateString) {
+        const map = L.map(id, {
+          center: state.center,
+          zoom: state.zoom,
+          zoomControl: true,
+          preferCanvas: true
+        });
+
+        const layers = addMapLayers(map, dateString);
+        map._syncLock = false;
+        map._tvLayers = layers;
+        return map;
+      }
+
+      function syncPair(map1, map2) {
+        map1.on('moveend zoomend', () => {
+          if (!map2._syncLock) {
+            map1._syncLock = true;
+            map2.setView(map1.getCenter(), map1.getZoom(), { animate: false });
+            setTimeout(() => { map1._syncLock = false; }, 100);
+          }
+        });
+
+        map2.on('moveend zoomend', () => {
+          if (!map1._syncLock) {
+            map2._syncLock = true;
+            map1.setView(map2.getCenter(), map2.getZoom(), { animate: false });
+            setTimeout(() => { map2._syncLock = false; }, 100);
+          }
+        });
+      }
+
+      function currentActiveMaps() {
+        if (state.mode === 'timeline') {
+          return maps.single ? [maps.single] : [];
+        }
+        return [maps.early, maps.late].filter(Boolean);
+      }
+
+      function invalidateMaps() {
+        setTimeout(() => {
+          currentActiveMaps().forEach((map) => map.invalidateSize());
+        }, 80);
+        requestAnimationFrame(() => {
+          currentActiveMaps().forEach((map) => map.invalidateSize());
+        });
+      }
+
+      function renderMaps() {
+        destroyMaps();
+        setStageMarkup(state.mode);
+
+        if (state.mode === 'side-by-side') {
+          maps.early = createMap('mapEarly', state.earlyDate);
+          maps.late = createMap('mapLate', state.lateDate);
+          syncPair(maps.early, maps.late);
+        } else if (state.mode === 'timeline') {
+          maps.single = createMap('mapSingle', state.lateDate);
+        } else {
+          maps.early = createMap('mapEarly', state.earlyDate);
+          maps.late = createMap('mapLate', state.lateDate);
+          syncPair(maps.early, maps.late);
+          wireSwipeControls();
+        }
+
+        applyMapPreferences();
+        wireStageTabs();
+        wireTimelineSlider();
+        invalidateMaps();
+        centerAllMaps(state.center, state.zoom);
+      }
+
+      function centerAllMaps(center, zoom) {
+        currentActiveMaps().forEach((map) => {
+          map.setView(center, zoom, { animate: false });
+        });
+      }
+
+      function refreshDates() {
+        state.earlyDate = elements.earlyDate.value;
+        state.lateDate = elements.lateDate.value;
+
+        if (state.mode === 'timeline') {
+          const year = Number(yearFromDate(state.lateDate));
+          const adjusted = `${year}-05-20`;
+          if (maps.single && maps.single._tvLayers) {
+            maps.single._tvLayers.satelliteLayer.setUrl(buildSatelliteUrl(adjusted));
+            if (document.getElementById('timelineYear')) {
+              document.getElementById('timelineYear').textContent = year;
+            }
+          }
+          return;
+        }
+
+        if (maps.early && maps.early._tvLayers) {
+          maps.early._tvLayers.satelliteLayer.setUrl(buildSatelliteUrl(state.earlyDate));
+        }
+        if (maps.late && maps.late._tvLayers) {
+          maps.late._tvLayers.satelliteLayer.setUrl(buildSatelliteUrl(state.lateDate));
+        }
+
+        const badgeLeft = document.querySelector('#earlyBadgeSwipe, #earlyBadgeSplit');
+        const badgeRight = document.querySelector('#lateBadgeSwipe, #lateBadgeSplit');
+        if (badgeLeft) badgeLeft.textContent = `Early ${yearFromDate(state.earlyDate)}`;
+        if (badgeRight) badgeRight.textContent = `Late ${yearFromDate(state.lateDate)}`;
+      }
+
+      function applyMapPreferences() {
+        currentActiveMaps().forEach((map) => {
+          const { satelliteLayer, labelLayer } = map._tvLayers || {};
+          if (satelliteLayer) {
+            satelliteLayer.setOpacity(state.highRes ? 0.88 : 0.66);
+          }
+          if (labelLayer) {
+            if (state.cityLabels && !map.hasLayer(labelLayer)) {
+              labelLayer.addTo(map);
+            } else if (!state.cityLabels && map.hasLayer(labelLayer)) {
+              map.removeLayer(labelLayer);
+            }
+          }
+        });
+
+        refreshDates();
+        updateToggleUI();
+      }
+
+      function updateToggleUI() {
+        elements.highResToggle.checked = state.highRes;
+        elements.trueColorToggle.checked = state.trueColor;
+        elements.falseColorToggle.checked = state.falseColor;
+        elements.cityLabelsToggle.checked = state.cityLabels;
+      }
+
+      function setMode(mode) {
+        if (!mode || mode === state.mode) {
+          return;
+        }
+        state.mode = mode;
+        updateModeHighlights();
+        renderMaps();
+      }
+
+      function updateModeHighlights() {
+        document.querySelectorAll('.view-row').forEach((row) => {
+          row.classList.toggle('active', row.dataset.mode === state.mode);
+        });
+        document.querySelectorAll('.map-mode-tab').forEach((tab) => {
+          tab.classList.toggle('active', tab.dataset.mode === state.mode);
+        });
+      }
+
+      function wireStageTabs() {
+        document.querySelectorAll('.map-mode-tab').forEach((tab) => {
+          tab.onclick = () => setMode(tab.dataset.mode);
+        });
+      }
+
+      function wireTimelineSlider() {
+        const slider = document.getElementById('timelineSlider');
+        if (!slider || !maps.single) {
+          return;
+        }
+
+        slider.oninput = () => {
+          const year = Number(slider.value);
+          const dateString = `${year}-05-20`;
+          const label = document.getElementById('timelineYear');
+          if (label) {
+            label.textContent = String(year);
+          }
+          if (maps.single._tvLayers && maps.single._tvLayers.satelliteLayer) {
+            maps.single._tvLayers.satelliteLayer.setUrl(buildSatelliteUrl(dateString));
+          }
+        };
+      }
+
+      function wireSwipeControls() {
+        const stage = document.getElementById('swipeStage');
+        const handle = document.getElementById('swipeHandle');
+        const divider = document.getElementById('swipeDivider');
+        const rightLayer = document.getElementById('swipeRightLayer');
+        if (!stage || !handle || !divider || !rightLayer) {
+          return;
+        }
+
+        const updateFromPointer = (clientX) => {
+          const rect = stage.getBoundingClientRect();
+          const pct = clamp(((clientX - rect.left) / rect.width) * 100, 5, 95);
+          state.swipePct = pct;
+          rightLayer.style.clipPath = `inset(0 0 0 ${pct}%)`;
+          divider.style.left = `${pct}%`;
+          handle.style.left = `${pct}%`;
+        };
+
+        const endDrag = () => {
+          document.removeEventListener('mousemove', moveDrag);
+          document.removeEventListener('mouseup', endDrag);
+          document.removeEventListener('touchmove', moveTouch, { passive: false });
+          document.removeEventListener('touchend', endDrag);
+        };
+
+        const moveDrag = (event) => updateFromPointer(event.clientX);
+        const moveTouch = (event) => {
+          if (event.touches && event.touches[0]) {
+            event.preventDefault();
+            updateFromPointer(event.touches[0].clientX);
+          }
+        };
+
+        const startDrag = (clientX) => {
+          updateFromPointer(clientX);
+          document.addEventListener('mousemove', moveDrag);
+          document.addEventListener('mouseup', endDrag);
+          document.addEventListener('touchmove', moveTouch, { passive: false });
+          document.addEventListener('touchend', endDrag);
+        };
+
+        handle.onmousedown = (event) => {
+          event.preventDefault();
+          startDrag(event.clientX);
+        };
+
+        handle.ontouchstart = (event) => {
+          if (event.touches && event.touches[0]) {
+            event.preventDefault();
+            startDrag(event.touches[0].clientX);
+          }
+        };
+
+        document.addEventListener('mousemove', (event) => {
+          if (document.querySelector('.swipe-handle:hover')) {
+            return;
+          }
+        });
+
+        updateFromPointer(stage.getBoundingClientRect().left + stage.getBoundingClientRect().width * (state.swipePct / 100));
+      }
+
+      function updateCenterDisplay(lat, lng) {
+        const display = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        state.center = [lat, lng];
+        state.lastSearch = display;
+        elements.coordReadout.textContent = display;
+      }
+
+      async function geocodeLocation(query) {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`;
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+          throw new Error('Location search failed');
+        }
+        const results = await response.json();
+        if (!results.length) {
+          throw new Error('No location found');
+        }
+        return results[0];
+      }
+
+      function panToLocation(lat, lng) {
+        updateCenterDisplay(lat, lng);
+        centerAllMaps([lat, lng], state.zoom);
+        showToast(`Centered on ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+      }
+
+      function exportAnalysisReport() {
+        const content = [
+          'TerraVision Analysis Summary',
+          '----------------------------',
+          `Mode: ${state.mode}`,
+          `Center: ${state.center[0].toFixed(4)}, ${state.center[1].toFixed(4)}`,
+          `Earlier Date: ${state.earlyDate}`,
+          `Later Date: ${state.lateDate}`,
+          '',
+          'Metrics:',
+          'Urban Growth: +64.7% - increase in built-up area',
+          'Vegetation Change: -28.0% - decrease in vegetation',
+          'Water Bodies: -14.0% - decrease in water coverage',
+          'Land Use Change: +41.2% - agricultural to urban conversion',
+          '',
+          'Weather:',
+          '26°C / feels 28°C, Partly Cloudy',
+          'Cloud: 43%',
+          'Wind: 15 km/h',
+          '',
+          'Warning: High clouds may obscure imagery'
+        ].join('\n');
+
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `terravision-analysis-${state.earlyDate}-to-${state.lateDate}.txt`;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+          URL.revokeObjectURL(link.href);
+          link.remove();
+        }, 0);
+        showToast('Analysis report exported');
+      }
+
+      function downloadHeatmap() {
+        const svg = `
+          <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+            <defs>
+              <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#22c55e" stop-opacity="0.9" />
+                <stop offset="50%" stop-color="#f59e0b" stop-opacity="0.85" />
+                <stop offset="100%" stop-color="#ef4444" stop-opacity="0.9" />
+              </linearGradient>
+              <radialGradient id="glow" cx="50%" cy="50%" r="60%">
+                <stop offset="0%" stop-color="#22c55e" stop-opacity="0.42" />
+                <stop offset="100%" stop-color="#0d1117" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="1280" height="720" fill="#0d1117" />
+            <rect x="48" y="48" width="1184" height="624" rx="36" fill="#161b22" stroke="#30363d" />
+            <rect x="88" y="88" width="420" height="220" rx="28" fill="url(#g)" opacity="0.92" />
+            <rect x="180" y="144" width="560" height="248" rx="30" fill="#3b82f6" opacity="0.28" />
+            <circle cx="740" cy="340" r="250" fill="url(#glow)" />
+            <path d="M94 500 C 250 430, 380 590, 520 510 S 790 390, 1088 470" fill="none" stroke="#22c55e" stroke-width="16" stroke-linecap="round" opacity="0.7" />
+            <path d="M132 560 C 280 520, 420 620, 580 540 S 824 430, 1146 548" fill="none" stroke="#ef4444" stroke-width="12" stroke-linecap="round" opacity="0.6" />
+            <text x="88" y="650" fill="#e6edf3" font-family="Space Grotesk, sans-serif" font-size="44" font-weight="700">TerraVision Heatmap</text>
+          </svg>`;
+
+        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `terravision-heatmap-${state.earlyDate}-to-${state.lateDate}.svg`;
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => {
+          URL.revokeObjectURL(link.href);
+          link.remove();
+        }, 0);
+        showToast('Heatmap download started');
+      }
+
+      function wireControls() {
+        elements.compareButton.addEventListener('click', () => {
+          refreshDates();
+          showToast('Dates applied');
+        });
+
+        elements.swapButton.addEventListener('click', () => {
+          const early = elements.earlyDate.value;
+          const late = elements.lateDate.value;
+          elements.earlyDate.value = late;
+          elements.lateDate.value = early;
+          refreshDates();
+          showToast('Dates swapped');
+        });
+
+        elements.earlyDate.addEventListener('change', refreshDates);
+        elements.lateDate.addEventListener('change', refreshDates);
+
+        elements.locationInput.addEventListener('keydown', async (event) => {
+          if (event.key !== 'Enter') {
+            return;
+          }
+          const query = elements.locationInput.value.trim();
+          if (!query) {
+            return;
+          }
+          try {
+            showToast('Searching location...');
+            const result = await geocodeLocation(query);
+            panToLocation(Number(result.lat), Number(result.lon));
+          } catch (error) {
+            showToast(error.message || 'Location search failed');
+          }
+        });
+
+        elements.viewList.addEventListener('click', (event) => {
+          const row = event.target.closest('.view-row');
+          if (!row) {
+            return;
+          }
+          setMode(row.dataset.mode);
+        });
+
+        elements.highResToggle.addEventListener('change', () => {
+          state.highRes = elements.highResToggle.checked;
+          applyMapPreferences();
+        });
+
+        elements.trueColorToggle.addEventListener('change', () => {
+          state.trueColor = elements.trueColorToggle.checked;
+          if (state.trueColor) {
+            state.falseColor = false;
+          }
+          applyMapPreferences();
+          showToast(state.trueColor ? 'True color enabled' : 'True color disabled');
+        });
+
+        elements.falseColorToggle.addEventListener('change', () => {
+          state.falseColor = elements.falseColorToggle.checked;
+          if (state.falseColor) {
+            state.trueColor = false;
+          }
+          applyMapPreferences();
+          showToast(state.falseColor ? 'False color enabled' : 'False color disabled');
+        });
+
+        elements.cityLabelsToggle.addEventListener('change', () => {
+          state.cityLabels = elements.cityLabelsToggle.checked;
+          applyMapPreferences();
+          showToast(state.cityLabels ? 'City labels on' : 'City labels off');
+        });
+
+        elements.fullscreenButton.addEventListener('click', async () => {
+          try {
+            await document.documentElement.requestFullscreen();
+            showToast('Fullscreen enabled');
+          } catch {
+            showToast('Fullscreen not available');
+          }
+        });
+
+        elements.heatmapButton.addEventListener('click', downloadHeatmap);
+        elements.reportButton.addEventListener('click', exportAnalysisReport);
+
+        elements.bellButton.addEventListener('click', () => showToast('No new notifications'));
+
+        elements.navExplore.addEventListener('click', () => {
+          elements.navExplore.classList.add('active');
+          elements.navDashboard.classList.remove('active');
+          showToast('Explore view active');
+        });
+
+        elements.navDashboard.addEventListener('click', () => {
+          elements.navDashboard.classList.add('active');
+          elements.navExplore.classList.remove('active');
+          showToast('Dashboard is a placeholder in this standalone build');
+        });
+      }
+
+      function initialize() {
+        wireControls();
+        updateToggleUI();
+        updateModeHighlights();
+        renderMaps();
+      }
+
+      window.addEventListener('resize', () => invalidateMaps());
+
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      });
+
+      initialize();
+    })();
+  </script>
+</body>
+</html>
